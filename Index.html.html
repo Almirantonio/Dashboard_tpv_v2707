@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard TPV — Gestão de Sellers</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0b0f;--surface:#12141a;--surface2:#1a1d26;--border:#252836;
+  --accent:#f97316;--accent2:#fb923c;--red:#ef4444;--green:#22c55e;
+  --yellow:#eab308;--blue:#3b82f6;--purple:#a855f7;
+  --text:#f1f5f9;--muted:#64748b;--muted2:#94a3b8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;}
+
+/* HEADER */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:16px 28px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-icon{width:34px;height:34px;border-radius:8px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:16px;}
+.logo h1{font-family:'Syne',sans-serif;font-size:17px;font-weight:800;letter-spacing:-.3px;}
+.logo span{color:var(--accent);}
+.hright{display:flex;align-items:center;gap:10px;}
+#data-info{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;}
+
+/* UPLOAD */
+#upload-zone{margin:48px auto;max-width:580px;padding:0 24px;}
+.drop-area{border:2px dashed var(--border);border-radius:16px;padding:56px 40px;text-align:center;cursor:pointer;width:100%;transition:all .2s;background:var(--surface);position:relative;}
+.drop-area:hover,.drop-area.dragging{border-color:var(--accent);background:rgba(249,115,22,.04);}
+.drop-area input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.drop-icon{font-size:44px;margin-bottom:16px;}
+.drop-area h2{font-family:'Syne',sans-serif;font-size:20px;font-weight:700;margin-bottom:8px;}
+.drop-area p{color:var(--muted);font-size:14px;}
+.drop-area .hint{margin-top:12px;font-size:11px;font-family:'DM Mono',monospace;color:var(--accent);}
+
+/* DASHBOARD */
+#dashboard{display:none;padding:24px 28px;max-width:1480px;margin:0 auto;}
+
+/* KPIs */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;position:relative;overflow:hidden;}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--kpi-color,var(--accent));}
+.kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:7px;}
+.kpi-value{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;line-height:1;}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:5px;}
+
+/* REPORT CARDS */
+.report-panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:22px;overflow:hidden;}
+.report-head{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.report-head h3{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;}
+.report-body{padding:18px 20px;}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;}
+.report-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px;cursor:pointer;transition:all .18s;display:flex;flex-direction:column;gap:8px;}
+.report-card:hover{border-color:var(--accent);transform:translateY(-1px);box-shadow:0 4px 20px rgba(249,115,22,.08);}
+.report-card .rc-icon{font-size:22px;}
+.report-card .rc-title{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;}
+.report-card .rc-desc{font-size:11px;color:var(--muted);line-height:1.4;}
+.report-card .rc-tag{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;width:fit-content;}
+
+/* MODAL — wide with two tabs */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(5px);}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;width:900px;max-width:97vw;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;}
+.modal-top{padding:22px 26px 0;flex-shrink:0;}
+.modal-top h2{font-family:'Syne',sans-serif;font-size:17px;font-weight:800;margin-bottom:3px;}
+.modal-top .msub{font-size:12px;color:var(--muted);margin-bottom:16px;}
+
+/* TABS */
+.tab-bar{display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 26px;}
+.tab-btn{padding:10px 18px;font-family:'Syne',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:.15s;}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tab-btn:hover:not(.active){color:var(--text);}
+
+/* TAB CONTENT */
+.tab-content{flex:1;overflow:hidden;display:flex;}
+.tab-pane{display:none;flex:1;overflow-y:auto;padding:20px 26px;}
+.tab-pane.active{display:block;}
+
+/* FILTER FIELDS (inside modal) */
+.modal-field{margin-bottom:14px;}
+.modal-field label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:5px;}
+.modal-field select,.modal-field input{width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 11px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;transition:.15s;}
+.modal-field select:focus,.modal-field input:focus{border-color:var(--accent);}
+.modal-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.cb-group{display:flex;flex-wrap:wrap;gap:8px;}
+.cb-item{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;transition:.15s;}
+.cb-item:hover{border-color:var(--accent);}
+.cb-item input{accent-color:var(--accent);width:14px;height:14px;}
+
+/* PREVIEW AREA */
+.preview-kpi-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
+.prev-kpi{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 16px;flex:1;min-width:130px;position:relative;overflow:hidden;}
+.prev-kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--pk-color,var(--accent));}
+.prev-kpi .pk-label{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:4px;}
+.prev-kpi .pk-val{font-family:'Syne',sans-serif;font-size:18px;font-weight:800;}
+.prev-kpi .pk-sub{font-size:10px;color:var(--muted);margin-top:3px;}
+
+.preview-section{margin-bottom:20px;}
+.preview-section-title{font-family:'Syne',sans-serif;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.preview-section-title .ps-count{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted2);}
+
+/* PREVIEW TABLE */
+.ptable-wrap{overflow-x:auto;border-radius:8px;border:1px solid var(--border);}
+.ptable{width:100%;border-collapse:collapse;font-size:11px;}
+.ptable thead tr{background:var(--surface2);}
+.ptable th{padding:7px 10px;text-align:left;font-family:'Syne',sans-serif;font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);white-space:nowrap;}
+.ptable td{padding:6px 10px;border-bottom:1px solid var(--border);vertical-align:middle;}
+.ptable tr:last-child td{border-bottom:none;}
+.ptable tr:hover td{background:rgba(249,115,22,.03);}
+.ptable .tfoot td{background:var(--surface2);font-weight:700;font-family:'Syne',sans-serif;font-size:10px;}
+.ptable .mono{font-family:'DM Mono',monospace;font-size:10px;}
+.preview-more{text-align:center;padding:8px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);}
+
+/* MODAL ACTIONS */
+.modal-actions{padding:14px 26px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end;flex-shrink:0;background:var(--surface);}
+
+/* FILTERS BAR */
+.filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:22px;}
+.fg{display:flex;flex-direction:column;gap:5px;}
+.fg label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);}
+.fg input,.fg select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 11px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;transition:.15s;}
+.fg input:focus,.fg select:focus{border-color:var(--accent);}
+.fg input[type=number]{width:140px;}
+.btn{padding:8px 16px;border-radius:8px;border:none;cursor:pointer;font-family:'Syne',sans-serif;font-weight:700;font-size:12px;letter-spacing:.3px;transition:.15s;display:flex;align-items:center;gap:5px;white-space:nowrap;}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-primary:hover{background:var(--accent2);}
+.btn-outline{background:transparent;color:var(--muted2);border:1px solid var(--border);}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent);}
+.btn-red{background:var(--red);color:#fff;}
+.btn-red:hover{opacity:.85;}
+.btn-ghost{background:var(--surface2);color:var(--muted2);border:1px solid var(--border);}
+.btn-ghost:hover{color:var(--text);}
+
+/* PANELS */
+.panel-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:22px;}
+@media(max-width:880px){.panel-grid{grid-template-columns:1fr;}}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.panel-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.panel-head h3{font-family:'Syne',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;}
+.panel-body{padding:14px 18px;}
+.consul-row{margin-bottom:12px;}
+.consul-name{font-size:12px;font-weight:500;margin-bottom:5px;display:flex;justify-content:space-between;}
+.consul-name span{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);}
+.consul-track{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;}
+.consul-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s ease;}
+
+/* SELECTED */
+#selected-panel{background:var(--surface);border:1px solid rgba(239,68,68,.3);border-radius:12px;margin-bottom:22px;overflow:hidden;display:none;}
+.sel-head{padding:13px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.sel-head h3{font-family:'Syne',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;}
+.sel-count{background:rgba(239,68,68,.15);color:var(--red);font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;font-family:'DM Mono',monospace;}
+#selected-list{padding:12px 18px;display:flex;flex-wrap:wrap;gap:7px;}
+.sel-tag{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:6px;padding:3px 9px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;transition:.15s;display:flex;align-items:center;gap:5px;}
+.sel-tag:hover{background:rgba(239,68,68,.18);}
+.sel-tag .rm{color:var(--red);font-weight:700;}
+.sel-actions{padding:0 18px 13px;display:flex;gap:9px;flex-wrap:wrap;}
+
+/* TABLE */
+.table-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+thead tr{background:var(--surface2);}
+th{padding:9px 13px;text-align:left;font-family:'Syne',sans-serif;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);white-space:nowrap;cursor:pointer;user-select:none;}
+th:hover{color:var(--text);}
+td{padding:8px 13px;border-bottom:1px solid var(--border);vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:rgba(249,115,22,.025);}
+.badge{display:inline-block;padding:2px 7px;border-radius:20px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;}
+.badge-churn{background:rgba(239,68,68,.15);color:var(--red);}
+.badge-ativo{background:rgba(34,197,94,.15);color:var(--green);}
+.badge-inativo{background:rgba(100,116,139,.15);color:var(--muted2);}
+.badge-reativado{background:rgba(59,130,246,.15);color:var(--blue);}
+.tpv-bar-wrap{display:flex;align-items:center;gap:7px;}
+.tpv-bar{height:4px;border-radius:2px;background:var(--accent);opacity:.65;min-width:2px;}
+.tpv-val{font-family:'DM Mono',monospace;font-size:11px;white-space:nowrap;}
+input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px;cursor:pointer;}
+.pag{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--border);}
+.pag-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 11px;border-radius:6px;cursor:pointer;font-size:11px;}
+.pag-btn:disabled{opacity:.3;cursor:default;}
+.pag-info{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;flex:1;text-align:center;}
+.sort-asc::after{content:' ▲';}
+.sort-desc::after{content:' ▼';}
+
+/* TOAST */
+#toast{position:fixed;bottom:24px;right:24px;z-index:999;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:12px;display:none;animation:fadein .2s;}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📊</div>
+    <h1>TPV <span>Dashboard</span></h1>
+  </div>
+  <div class="hright">
+    <span id="data-info">Nenhuma base carregada</span>
+    <button class="btn btn-outline" onclick="document.getElementById('file-reload').click()">↑ Nova Base</button>
+    <input type="file" id="file-reload" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this.files[0])">
+  </div>
+</header>
+
+<div id="upload-zone">
+  <div class="drop-area" id="drop-area">
+    <input type="file" id="file-input" accept=".xlsx,.xls" onchange="handleFile(this.files[0])">
+    <div class="drop-icon">📂</div>
+    <h2>Arraste sua base Excel aqui</h2>
+    <p>ou clique para selecionar o arquivo</p>
+    <div class="hint">Compatível com .xlsx e .xls · Atualização diária</div>
+  </div>
+</div>
+
+<div id="dashboard">
+
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <!-- PAINEL RELATÓRIOS -->
+  <div class="report-panel">
+    <div class="report-head">
+      <h3>📄 Gerar Relatórios PDF</h3>
+      <span style="font-size:11px;color:var(--muted);">Clique em um tipo, configure, visualize e exporte</span>
+    </div>
+    <div class="report-body">
+      <div class="report-grid">
+        <div class="report-card" onclick="openModal('geral')">
+          <div class="rc-icon">📋</div>
+          <div class="rc-title">Relatório Geral</div>
+          <div class="rc-desc">Todos os sellers com TPV do mês. Filtros por valor, status e consultor.</div>
+          <div class="rc-tag" style="background:rgba(249,115,22,.15);color:var(--accent);">Geral</div>
+        </div>
+        <div class="report-card" onclick="openModal('consultor')">
+          <div class="rc-icon">👤</div>
+          <div class="rc-title">Por Consultor</div>
+          <div class="rc-desc">Uma seção por consultor com seus sellers e totais. Filtre por status e TPV.</div>
+          <div class="rc-tag" style="background:rgba(59,130,246,.15);color:var(--blue);">Por Consultor</div>
+        </div>
+        <div class="report-card" onclick="openModal('status')">
+          <div class="rc-icon">🏷️</div>
+          <div class="rc-title">Por Status</div>
+          <div class="rc-desc">Relatório separado por ATIVO, INATIVO, CHURN e REATIVADO. Filtre por TPV e consultor.</div>
+          <div class="rc-tag" style="background:rgba(168,85,247,.15);color:var(--purple);">Por Status</div>
+        </div>
+        <div class="report-card" onclick="openModal('consultor_status')">
+          <div class="rc-icon">📊</div>
+          <div class="rc-title">Consultor × Status</div>
+          <div class="rc-desc">Visão cruzada: cada consultor com sub-seções por status.</div>
+          <div class="rc-tag" style="background:rgba(34,197,94,.15);color:var(--green);">Combinado</div>
+        </div>
+        <div class="report-card" onclick="openModal('retirada')">
+          <div class="rc-icon">⚠️</div>
+          <div class="rc-title">Solicitação de Retirada</div>
+          <div class="rc-desc">Exporta os sellers marcados com ID, TPV atual e campo de assinatura.</div>
+          <div class="rc-tag" style="background:rgba(239,68,68,.15);color:var(--red);">Retirada</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <div class="filters">
+    <div class="fg">
+      <label>TPV máximo (R$)</label>
+      <input type="number" id="filter-tpv" placeholder="ex: 5000">
+    </div>
+    <div class="fg">
+      <label>Status</label>
+      <select id="filter-status">
+        <option value="">Todos</option>
+        <option value="CHURN">CHURN</option>
+        <option value="ATIVO">ATIVO</option>
+        <option value="INATIVO">INATIVO</option>
+        <option value="REATIVADO">REATIVADO</option>
+      </select>
+    </div>
+    <div class="fg">
+      <label>Consultor</label>
+      <select id="filter-consultor"><option value="">Todos</option></select>
+    </div>
+    <div class="fg">
+      <label>Buscar ID / consultor</label>
+      <input type="text" id="filter-search" placeholder="ID ou nome..." style="width:170px">
+    </div>
+    <button class="btn btn-primary" onclick="applyFilters()">🔍 Filtrar</button>
+    <button class="btn btn-outline" onclick="clearFilters()">✕ Limpar</button>
+  </div>
+
+  <!-- MINI CHARTS -->
+  <div class="panel-grid">
+    <div class="panel">
+      <div class="panel-head"><h3>TPV Total por Consultor</h3></div>
+      <div class="panel-body" id="consul-bars"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>Distribuição por Status</h3></div>
+      <div class="panel-body" id="status-dist"></div>
+    </div>
+  </div>
+
+  <!-- SELECTED -->
+  <div id="selected-panel">
+    <div class="sel-head">
+      <h3>⚠️ Selecionados para Retirada</h3>
+      <span class="sel-count" id="sel-count-badge">0 sellers</span>
+    </div>
+    <div id="selected-list"></div>
+    <div class="sel-actions">
+      <button class="btn btn-red" onclick="openModal('retirada')">📄 Exportar PDF de Retirada</button>
+      <button class="btn btn-ghost" onclick="clearSelection()">✕ Limpar seleção</button>
+    </div>
+  </div>
+
+  <!-- MAIN TABLE -->
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Relação de Sellers</h3>
+      <span id="table-count" style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="main-table">
+        <thead>
+          <tr>
+            <th style="width:32px"><input type="checkbox" id="check-all" onchange="toggleAll(this)"></th>
+            <th onclick="sortBy('ID SELLER')">ID Seller</th>
+            <th onclick="sortBy('CONSULTOR')">Consultor</th>
+            <th onclick="sortBy('STATUS')">Status</th>
+            <th onclick="sortBy('TPV_MES')">TPV Este Mês</th>
+            <th onclick="sortBy('TPV_MES_PASSADO')">TPV Mês Passado</th>
+            <th onclick="sortBy('QUARTIL DE PRIORIDADE')">Prioridade</th>
+            <th>Último Contato</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+    <div class="pag">
+      <button class="pag-btn" id="btn-prev" onclick="changePage(-1)">← Anterior</button>
+      <div class="pag-info" id="pag-info"></div>
+      <button class="pag-btn" id="btn-next" onclick="changePage(1)">Próxima →</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL COM ABAS -->
+<div class="modal-overlay" id="modal-overlay" style="display:none" onclick="closeModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-top">
+      <h2 id="modal-title"></h2>
+      <div class="msub" id="modal-sub"></div>
+    </div>
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tab-config-btn" onclick="switchTab('config')">⚙️ Configurar</button>
+      <button class="tab-btn" id="tab-preview-btn" onclick="switchTab('preview')">👁 Preview</button>
+    </div>
+    <div class="tab-content">
+      <!-- ABA CONFIG -->
+      <div class="tab-pane active" id="tab-config">
+        <div id="modal-fields"></div>
+      </div>
+      <!-- ABA PREVIEW -->
+      <div class="tab-pane" id="tab-preview">
+        <div id="preview-content"></div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModalDirect()">Cancelar</button>
+      <button class="btn btn-outline" onclick="switchTab('preview')">👁 Preview</button>
+      <button class="btn btn-primary" onclick="generatePDF()">📄 Gerar PDF</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let allData=[], filtered=[], selected=new Set();
+let sortCol='TPV_MES', sortDir='asc', page=1;
+const PAGE_SIZE=50;
+let currentModalType='';
+
+const STATUS_OPTIONS=['ATIVO','INATIVO','CHURN','REATIVADO'];
+const STATUS_COLORS={ATIVO:[34,197,94],INATIVO:[100,116,139],CHURN:[239,68,68],REATIVADO:[59,130,246]};
+const STATUS_CSS={ATIVO:'var(--green)',INATIVO:'var(--muted2)',CHURN:'var(--red)',REATIVADO:'var(--blue)'};
+const STATUS_BG={ATIVO:'rgba(34,197,94,.15)',INATIVO:'rgba(100,116,139,.15)',CHURN:'rgba(239,68,68,.15)',REATIVADO:'rgba(59,130,246,.15)'};
+
+// DRAG & DROP
+const dropArea=document.getElementById('drop-area');
+dropArea.addEventListener('dragover',e=>{e.preventDefault();dropArea.classList.add('dragging');});
+dropArea.addEventListener('dragleave',()=>dropArea.classList.remove('dragging'));
+dropArea.addEventListener('drop',e=>{e.preventDefault();dropArea.classList.remove('dragging');const f=e.dataTransfer.files[0];if(f)handleFile(f);});
+
+function parseBRL(v){
+  if(!v||String(v).trim()==='-'||String(v).trim()==='')return 0;
+  let s=String(v).replace(/R\$\s*/,'').trim();
+  // Detect format:
+  // American: 1,234.56 → comma=thousands, dot=decimal
+  // Brazilian: 1.234,56 → dot=thousands, comma=decimal
+  const hasComma=s.includes(','), hasDot=s.includes('.');
+  if(hasComma&&hasDot){
+    const lastComma=s.lastIndexOf(','), lastDot=s.lastIndexOf('.');
+    if(lastDot>lastComma){
+      // American: 1,234.56
+      s=s.replace(/,/g,'');
+    } else {
+      // Brazilian: 1.234,56
+      s=s.replace(/\./g,'').replace(',','.');
+    }
+  } else if(hasComma&&!hasDot){
+    // Could be 1,56 (BR decimal) or 1,234 (thousands) — assume decimal if <=2 digits after comma
+    const parts=s.split(',');
+    if(parts[1]&&parts[1].length<=2) s=s.replace(',','.');
+    else s=s.replace(',','');
+  } else if(hasDot&&!hasComma){
+    // Could be 1.56 (decimal) or 1.234 (BR thousands)
+    const parts=s.split('.');
+    if(parts[1]&&parts[1].length===3) s=s.replace('.',''); // thousands
+    // else keep as-is (decimal)
+  }
+  const n=parseFloat(s);return isNaN(n)?0:n;
+}
+function fmt(v){return v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+
+function handleFile(file){
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const raw=XLSX.utils.sheet_to_json(ws,{defval:''});
+      processData(raw,file.name);
+    }catch(err){toast('❌ Erro: '+err.message,4000);}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function processData(raw,fname){
+  allData=raw.map(r=>({...r,TPV_MES:parseBRL(r['TPV ESTE MÊS']),TPV_MES_PASSADO:parseBRL(r['TPV MÊS PASSADO'])}));
+  const today=new Date();
+  document.getElementById('data-info').textContent=`📁 ${fname} · ${allData.length.toLocaleString('pt-BR')} sellers · ${today.toLocaleDateString('pt-BR')}`;
+  const consultors=[...new Set(allData.map(r=>r['CONSULTOR']).filter(Boolean))].sort();
+  const sel=document.getElementById('filter-consultor');
+  sel.innerHTML='<option value="">Todos</option>';
+  consultors.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;sel.appendChild(o);});
+  document.getElementById('upload-zone').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  selected.clear();
+  applyFilters();
+}
+
+function applyFilters(){
+  const maxTPV=parseFloat(document.getElementById('filter-tpv').value)||Infinity;
+  const status=document.getElementById('filter-status').value;
+  const consultor=document.getElementById('filter-consultor').value;
+  const search=document.getElementById('filter-search').value.toLowerCase().trim();
+  filtered=allData.filter(r=>{
+    if(r.TPV_MES>maxTPV)return false;
+    if(status&&r['STATUS']!==status)return false;
+    if(consultor&&r['CONSULTOR']!==consultor)return false;
+    if(search){const id=String(r['ID SELLER']).toLowerCase();const con=String(r['CONSULTOR']).toLowerCase();if(!id.includes(search)&&!con.includes(search))return false;}
+    return true;
+  });
+  sortData();
+}
+
+function clearFilters(){
+  ['filter-tpv','filter-search'].forEach(id=>document.getElementById(id).value='');
+  ['filter-status','filter-consultor'].forEach(id=>document.getElementById(id).value='');
+  applyFilters();
+}
+
+function sortBy(col){
+  if(sortCol===col)sortDir=sortDir==='asc'?'desc':'asc';
+  else{sortCol=col;sortDir='asc';}
+  sortData();
+}
+
+function sortData(){
+  filtered.sort((a,b)=>{
+    let va=a[sortCol],vb=b[sortCol];
+    if(typeof va==='number'&&typeof vb==='number')return sortDir==='asc'?va-vb:vb-va;
+    va=String(va||'').toLowerCase();vb=String(vb||'').toLowerCase();
+    return sortDir==='asc'?va.localeCompare(vb):vb.localeCompare(va);
+  });
+  page=1;render();
+}
+
+function render(){renderKPIs();renderConsultorBars();renderStatusDist();renderTable();renderSelected();}
+
+function renderKPIs(){
+  const total=filtered.length,totalTPV=filtered.reduce((s,r)=>s+r.TPV_MES,0);
+  const zero=filtered.filter(r=>r.TPV_MES===0).length;
+  const churn=filtered.filter(r=>r['STATUS']==='CHURN').length;
+  const inativo=filtered.filter(r=>r['STATUS']==='INATIVO').length;
+  const ativo=filtered.filter(r=>r['STATUS']==='ATIVO').length;
+  const avg=total?totalTPV/total:0;
+  document.getElementById('kpi-grid').innerHTML=`
+    <div class="kpi" style="--kpi-color:var(--accent)"><div class="kpi-label">Sellers filtrados</div><div class="kpi-value">${total.toLocaleString('pt-BR')}</div><div class="kpi-sub">de ${allData.length.toLocaleString('pt-BR')} total</div></div>
+    <div class="kpi" style="--kpi-color:var(--blue)"><div class="kpi-label">TPV Total (mês)</div><div class="kpi-value" style="font-size:19px">${fmt(totalTPV)}</div><div class="kpi-sub">média ${fmt(avg)} / seller</div></div>
+    <div class="kpi" style="--kpi-color:var(--green)"><div class="kpi-label">Ativos</div><div class="kpi-value">${ativo}</div><div class="kpi-sub">${total?((ativo/total*100).toFixed(1)):0}%</div></div>
+    <div class="kpi" style="--kpi-color:var(--muted)"><div class="kpi-label">Inativos</div><div class="kpi-value">${inativo}</div><div class="kpi-sub">${total?((inativo/total*100).toFixed(1)):0}%</div></div>
+    <div class="kpi" style="--kpi-color:var(--red)"><div class="kpi-label">CHURN</div><div class="kpi-value">${churn}</div><div class="kpi-sub">${total?((churn/total*100).toFixed(1)):0}%</div></div>
+    <div class="kpi" style="--kpi-color:var(--yellow)"><div class="kpi-label">TPV Zero</div><div class="kpi-value">${zero}</div><div class="kpi-sub">${total?((zero/total*100).toFixed(1)):0}%</div></div>
+    <div class="kpi" style="--kpi-color:var(--red)"><div class="kpi-label">Sel. p/ retirada</div><div class="kpi-value">${selected.size}</div><div class="kpi-sub">marque na tabela</div></div>
+  `;
+}
+
+function renderConsultorBars(){
+  const map={};
+  filtered.forEach(r=>{const c=r['CONSULTOR']||'Sem consultor';if(!map[c])map[c]={sum:0,count:0};map[c].sum+=r.TPV_MES;map[c].count++;});
+  const entries=Object.entries(map).sort((a,b)=>b[1].sum-a[1].sum);
+  const maxVal=Math.max(...entries.map(e=>e[1].sum),1);
+  document.getElementById('consul-bars').innerHTML=entries.slice(0,14).map(([name,d])=>`
+    <div class="consul-row">
+      <div class="consul-name"><span style="max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span><span>${fmt(d.sum)} · ${d.count}</span></div>
+      <div class="consul-track"><div class="consul-fill" style="width:${(d.sum/maxVal*100).toFixed(1)}%"></div></div>
+    </div>`).join('');
+}
+
+function renderStatusDist(){
+  const map={};
+  filtered.forEach(r=>{const s=r['STATUS']||'N/D';map[s]=(map[s]||0)+1;});
+  const total=filtered.length||1;
+  document.getElementById('status-dist').innerHTML=Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([s,c])=>`
+    <div class="consul-row">
+      <div class="consul-name"><span><span class="badge badge-${s.toLowerCase()}">${s}</span></span><span>${c.toLocaleString('pt-BR')} · ${(c/total*100).toFixed(1)}%</span></div>
+      <div class="consul-track"><div class="consul-fill" style="width:${(c/total*100).toFixed(1)}%;background:${STATUS_CSS[s]||'var(--accent)'}"></div></div>
+    </div>`).join('');
+}
+
+function renderTable(){
+  const start=(page-1)*PAGE_SIZE;
+  const pageData=filtered.slice(start,start+PAGE_SIZE);
+  const maxTPV=Math.max(...filtered.map(r=>r.TPV_MES),1);
+  document.getElementById('table-body').innerHTML=pageData.map(r=>{
+    const id=r['ID SELLER'],chk=selected.has(String(id)),barW=Math.max(Math.round(r.TPV_MES/maxTPV*80),2),sc=(r['STATUS']||'').toLowerCase();
+    return `<tr>
+      <td><input type="checkbox" ${chk?'checked':''} onchange="toggleSel('${id}',this)"></td>
+      <td><span class="mono" style="font-family:'DM Mono',monospace;font-size:11px;">${id}</span></td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${r['CONSULTOR']}">${r['CONSULTOR']||'-'}</td>
+      <td><span class="badge badge-${sc}">${r['STATUS']||'-'}</span></td>
+      <td><div class="tpv-bar-wrap"><div class="tpv-bar" style="width:${barW}px"></div><span class="tpv-val">${fmt(r.TPV_MES)}</span></div></td>
+      <td><span class="tpv-val">${fmt(r.TPV_MES_PASSADO)}</span></td>
+      <td style="font-size:11px;">${r['QUARTIL DE PRIORIDADE']||'-'}</td>
+      <td style="font-size:11px;color:var(--muted);">${r['ÚLTIMO CONTATO']||'-'}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('table-count').textContent=`${filtered.length.toLocaleString('pt-BR')} sellers`;
+  const totalPages=Math.ceil(filtered.length/PAGE_SIZE)||1;
+  document.getElementById('pag-info').textContent=`Página ${page} de ${totalPages} · ${filtered.length} registros`;
+  document.getElementById('btn-prev').disabled=page<=1;
+  document.getElementById('btn-next').disabled=page>=totalPages;
+  document.querySelectorAll('#main-table th').forEach(th=>{
+    th.classList.remove('sort-asc','sort-desc');
+    if(th.getAttribute('onclick')===`sortBy('${sortCol}')`)th.classList.add(sortDir==='asc'?'sort-asc':'sort-desc');
+  });
+}
+
+function changePage(d){page+=d;renderTable();}
+function toggleSel(id,cb){if(cb.checked)selected.add(String(id));else selected.delete(String(id));renderSelected();renderKPIs();}
+function toggleAll(cb){const start=(page-1)*PAGE_SIZE;filtered.slice(start,start+PAGE_SIZE).forEach(r=>{if(cb.checked)selected.add(String(r['ID SELLER']));else selected.delete(String(r['ID SELLER']));});renderTable();renderSelected();renderKPIs();}
+function clearSelection(){selected.clear();renderTable();renderSelected();renderKPIs();}
+function renderSelected(){
+  const panel=document.getElementById('selected-panel');
+  if(selected.size===0){panel.style.display='none';return;}
+  panel.style.display='block';
+  document.getElementById('sel-count-badge').textContent=`${selected.size} sellers`;
+  const idToRow={};allData.forEach(r=>{idToRow[String(r['ID SELLER'])]=r;});
+  document.getElementById('selected-list').innerHTML=[...selected].map(id=>{
+    const r=idToRow[id];
+    return `<div class="sel-tag" onclick="deselect('${id}')"><span>${id}</span><span style="color:var(--muted);font-size:10px;">${r?fmt(r.TPV_MES):''}</span><span class="rm">✕</span></div>`;
+  }).join('');
+}
+function deselect(id){selected.delete(id);renderTable();renderSelected();renderKPIs();}
+
+// ─────────────────────────────────────────
+// MODAL
+// ─────────────────────────────────────────
+function switchTab(tab){
+  document.getElementById('tab-config').classList.toggle('active',tab==='config');
+  document.getElementById('tab-preview').classList.toggle('active',tab==='preview');
+  document.getElementById('tab-config-btn').classList.toggle('active',tab==='config');
+  document.getElementById('tab-preview-btn').classList.toggle('active',tab==='preview');
+  if(tab==='preview')buildPreview();
+}
+
+function buildConsultorSelect(id,label){
+  const consultors=[...new Set(allData.map(r=>r['CONSULTOR']).filter(Boolean))].sort();
+  return `<div class="modal-field"><label>${label}</label><select id="${id}"><option value="">Todos os consultores</option>${consultors.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></div>`;
+}
+function buildStatusCBs(id){
+  return `<div class="modal-field"><label>Status a incluir</label><div class="cb-group">${STATUS_OPTIONS.map(s=>`<label class="cb-item"><input type="checkbox" id="${id}_${s}" checked><span class="badge badge-${s.toLowerCase()}">${s}</span></label>`).join('')}</div></div>`;
+}
+function buildTPVFields(){
+  return `<div class="modal-row"><div class="modal-field"><label>TPV mínimo (R$)</label><input type="number" id="m_tpv_min" placeholder="0" min="0"></div><div class="modal-field"><label>TPV máximo (R$)</label><input type="number" id="m_tpv_max" placeholder="Sem limite"></div></div>`;
+}
+
+function openModal(type){
+  if(!allData.length){toast('Carregue uma base primeiro.');return;}
+  if(type==='retirada'&&selected.size===0){toast('Selecione sellers na tabela antes.');return;}
+  currentModalType=type;
+  const titles={geral:'📋 Relatório Geral',consultor:'👤 Por Consultor',status:'🏷️ Por Status',consultor_status:'📊 Consultor × Status',retirada:'⚠️ Solicitação de Retirada'};
+  const subs={geral:'Configure os filtros e visualize antes de exportar.',consultor:'Cada consultor terá sua própria seção no PDF.',status:'Sellers agrupados por status no PDF.',consultor_status:'Visão cruzada: consultor com sub-seções por status.',retirada:`${selected.size} seller(s) marcados para retirada.`};
+  document.getElementById('modal-title').textContent=titles[type];
+  document.getElementById('modal-sub').textContent=subs[type];
+  let fields='';
+  if(type==='geral'){fields+=buildConsultorSelect('m_consultor','Consultor');fields+=buildStatusCBs('ms');fields+=buildTPVFields();}
+  else if(type==='consultor'){fields+=buildConsultorSelect('m_consultor','Consultor (vazio = todos)');fields+=buildStatusCBs('ms');fields+=buildTPVFields();}
+  else if(type==='status'){fields+=buildStatusCBs('ms');fields+=buildConsultorSelect('m_consultor','Consultor');fields+=buildTPVFields();}
+  else if(type==='consultor_status'){fields+=buildConsultorSelect('m_consultor','Consultor (vazio = todos)');fields+=buildStatusCBs('ms');fields+=buildTPVFields();}
+  else if(type==='retirada'){
+    fields=`<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:10px;padding:16px;font-size:13px;color:var(--muted2);">
+      Serão exportados <strong style="color:var(--text)">${selected.size} sellers</strong> marcados.<br>O PDF inclui resumo por consultor, lista completa por ID e campo de assinatura.</div>`;
+  }
+  document.getElementById('modal-fields').innerHTML=fields;
+  // reset to config tab
+  switchTab('config');
+  document.getElementById('modal-overlay').style.display='flex';
+  // live-update preview on filter changes
+  if(type!=='retirada'){
+    setTimeout(()=>{
+      ['m_consultor','m_tpv_min','m_tpv_max'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('change',()=>{if(document.getElementById('tab-preview').classList.contains('active'))buildPreview();});});
+      STATUS_OPTIONS.forEach(s=>{const el=document.getElementById(`ms_${s}`);if(el)el.addEventListener('change',()=>{if(document.getElementById('tab-preview').classList.contains('active'))buildPreview();});});
+    },100);
+  }
+}
+
+function closeModal(e){if(e.target===document.getElementById('modal-overlay'))closeModalDirect();}
+function closeModalDirect(){document.getElementById('modal-overlay').style.display='none';}
+
+function getModalFilters(){
+  const consultor=(document.getElementById('m_consultor')||{}).value||'';
+  const tpvMin=parseFloat((document.getElementById('m_tpv_min')||{}).value)||0;
+  const tpvMax=parseFloat((document.getElementById('m_tpv_max')||{}).value)||Infinity;
+  const statuses=STATUS_OPTIONS.filter(s=>{const el=document.getElementById(`ms_${s}`);return !el||el.checked;});
+  return{consultor,tpvMin,tpvMax,statuses};
+}
+
+function filterForPDF(f){
+  return allData.filter(r=>{
+    if(f.consultor&&r['CONSULTOR']!==f.consultor)return false;
+    if(!f.statuses.includes(r['STATUS']))return false;
+    if(r.TPV_MES<f.tpvMin)return false;
+    if(r.TPV_MES>f.tpvMax)return false;
+    return true;
+  });
+}
+
+// ─────────────────────────────────────────
+// PREVIEW
+// ─────────────────────────────────────────
+const PREV_LIMIT=50; // rows shown in preview per section
+
+function previewBadge(s){
+  return `<span class="badge badge-${(s||'').toLowerCase()}">${s||'-'}</span>`;
+}
+
+function previewTable(rows,maxTPV){
+  if(!rows.length)return`<div style="padding:12px;font-size:12px;color:var(--muted);text-align:center;">Nenhum seller encontrado com estes filtros.</div>`;
+  const shown=rows.slice(0,PREV_LIMIT);
+  const totalTPV=rows.reduce((s,r)=>s+r.TPV_MES,0);
+  const rowsHTML=shown.map(r=>{
+    const barW=Math.max(Math.round(r.TPV_MES/(maxTPV||1)*60),2);
+    return `<tr>
+      <td class="mono">${r['ID SELLER']}</td>
+      <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r['CONSULTOR']||'-'}</td>
+      <td>${previewBadge(r['STATUS'])}</td>
+      <td><div class="tpv-bar-wrap"><div class="tpv-bar" style="width:${barW}px;background:var(--accent)"></div><span class="mono">${fmt(r.TPV_MES)}</span></div></td>
+      <td class="mono">${fmt(r.TPV_MES_PASSADO)}</td>
+      <td style="font-size:10px;color:var(--muted);">${r['QUARTIL DE PRIORIDADE']||'-'}</td>
+    </tr>`;
+  }).join('');
+  const moreHTML=rows.length>PREV_LIMIT?`<div class="preview-more">+ ${rows.length-PREV_LIMIT} sellers não exibidos (total: ${rows.length})</div>`:'';
+  return`<div class="ptable-wrap">
+    <table class="ptable">
+      <thead><tr><th>ID Seller</th><th>Consultor</th><th>Status</th><th>TPV Este Mês</th><th>TPV Mês Passado</th><th>Prioridade</th></tr></thead>
+      <tbody>${rowsHTML}</tbody>
+      <tfoot><tr class="tfoot"><td colspan="3">Total: ${rows.length} sellers</td><td class="mono">${fmt(totalTPV)}</td><td colspan="2">Média: ${fmt(rows.length?totalTPV/rows.length:0)}</td></tr></tfoot>
+    </table>
+    ${moreHTML}
+  </div>`;
+}
+
+function previewKPIs(data){
+  const total=data.length,totalTPV=data.reduce((s,r)=>s+r.TPV_MES,0);
+  const byStatus={};STATUS_OPTIONS.forEach(s=>{byStatus[s]=data.filter(r=>r['STATUS']===s).length;});
+  return`<div class="preview-kpi-row">
+    <div class="prev-kpi" style="--pk-color:var(--accent)"><div class="pk-label">Total sellers</div><div class="pk-val">${total.toLocaleString('pt-BR')}</div></div>
+    <div class="prev-kpi" style="--pk-color:var(--blue)"><div class="pk-label">TPV Total</div><div class="pk-val" style="font-size:15px;">${fmt(totalTPV)}</div><div class="pk-sub">Média: ${fmt(total?totalTPV/total:0)}</div></div>
+    ${STATUS_OPTIONS.map(s=>`<div class="prev-kpi" style="--pk-color:${STATUS_CSS[s]}"><div class="pk-label">${s}</div><div class="pk-val">${byStatus[s]}</div><div class="pk-sub">${total?((byStatus[s]/total*100).toFixed(1)):0}%</div></div>`).join('')}
+  </div>`;
+}
+
+function buildPreview(){
+  const type=currentModalType;
+  const el=document.getElementById('preview-content');
+
+  if(type==='retirada'){
+    const idToRow={};allData.forEach(r=>{idToRow[String(r['ID SELLER'])]=r;});
+    const rows=[...selected].map(id=>idToRow[id]).filter(Boolean).sort((a,b)=>a.TPV_MES-b.TPV_MES);
+    const maxTPV=Math.max(...rows.map(r=>r.TPV_MES),1);
+    // By consultor summary
+    const byC={};rows.forEach(r=>{const c=r['CONSULTOR']||'-';if(!byC[c])byC[c]=[];byC[c].push(r);});
+    const summaryHTML=`<div class="preview-section">
+      <div class="preview-section-title">Resumo por Consultor</div>
+      <div class="ptable-wrap"><table class="ptable">
+        <thead><tr><th>Consultor</th><th>Qtd.</th><th>TPV Total</th><th>TPV Médio</th></tr></thead>
+        <tbody>${Object.entries(byC).sort().map(([c,rs])=>{const t=rs.reduce((s,r)=>s+r.TPV_MES,0);return`<tr><td>${c}</td><td class="mono">${rs.length}</td><td class="mono">${fmt(t)}</td><td class="mono">${fmt(t/rs.length)}</td></tr>`;}).join('')}</tbody>
+      </table></div></div>`;
+    el.innerHTML=previewKPIs(rows)+summaryHTML+`<div class="preview-section"><div class="preview-section-title">Relação Completa <span class="ps-count">${rows.length} sellers</span></div>${previewTable(rows,maxTPV)}</div>`;
+    return;
+  }
+
+  const f=getModalFilters();
+  const data=filterForPDF(f);
+  if(!data.length){el.innerHTML=`<div style="padding:24px;text-align:center;color:var(--muted);">Nenhum dado com os filtros selecionados.</div>`;return;}
+  const maxTPV=Math.max(...data.map(r=>r.TPV_MES),1);
+
+  if(type==='geral'){
+    el.innerHTML=previewKPIs(data)+`<div class="preview-section"><div class="preview-section-title">Sellers <span class="ps-count">${data.length} registros</span></div>${previewTable(data.sort((a,b)=>a.TPV_MES-b.TPV_MES),maxTPV)}</div>`;
+  }
+  else if(type==='consultor'){
+    const byC={};data.forEach(r=>{const c=r['CONSULTOR']||'Sem consultor';if(!byC[c])byC[c]=[];byC[c].push(r);});
+    let html=previewKPIs(data);
+    Object.entries(byC).sort().forEach(([c,rows])=>{
+      const t=rows.reduce((s,r)=>s+r.TPV_MES,0);
+      html+=`<div class="preview-section">
+        <div class="preview-section-title" style="color:var(--blue);">👤 ${c} <span class="ps-count">${rows.length} sellers · ${fmt(t)}</span></div>
+        ${previewTable(rows.sort((a,b)=>a.TPV_MES-b.TPV_MES),maxTPV)}
+      </div>`;
+    });
+    el.innerHTML=html;
+  }
+  else if(type==='status'){
+    // summary first
+    const summaryRows=STATUS_OPTIONS.map(s=>{const rs=data.filter(r=>r['STATUS']===s);const t=rs.reduce((sum,r)=>sum+r.TPV_MES,0);return{s,rs,t};}).filter(x=>x.rs.length);
+    let html=previewKPIs(data);
+    html+=`<div class="preview-section"><div class="preview-section-title">Resumo por Status</div>
+      <div class="ptable-wrap"><table class="ptable"><thead><tr><th>Status</th><th>Qtd.</th><th>TPV Total</th><th>TPV Médio</th></tr></thead>
+      <tbody>${summaryRows.map(x=>`<tr><td>${previewBadge(x.s)}</td><td class="mono">${x.rs.length}</td><td class="mono">${fmt(x.t)}</td><td class="mono">${fmt(x.t/x.rs.length)}</td></tr>`).join('')}</tbody>
+      </table></div></div>`;
+    summaryRows.forEach(({s,rs,t})=>{
+      const clr=STATUS_CSS[s]||'var(--accent)';
+      html+=`<div class="preview-section">
+        <div class="preview-section-title" style="color:${clr};">▌ ${s} <span class="ps-count">${rs.length} sellers · ${fmt(t)}</span></div>
+        ${previewTable(rs.sort((a,b)=>a.TPV_MES-b.TPV_MES),maxTPV)}
+      </div>`;
+    });
+    el.innerHTML=html;
+  }
+  else if(type==='consultor_status'){
+    const byC={};data.forEach(r=>{const c=r['CONSULTOR']||'Sem consultor';if(!byC[c])byC[c]=[];byC[c].push(r);});
+    let html=previewKPIs(data);
+    Object.entries(byC).sort().forEach(([c,cRows])=>{
+      const ct=cRows.reduce((s,r)=>s+r.TPV_MES,0);
+      html+=`<div class="preview-section">
+        <div class="preview-section-title" style="color:var(--blue);">👤 ${c} <span class="ps-count">${cRows.length} sellers · ${fmt(ct)}</span></div>`;
+      STATUS_OPTIONS.forEach(s=>{
+        const rs=cRows.filter(r=>r['STATUS']===s).sort((a,b)=>a.TPV_MES-b.TPV_MES);
+        if(!rs.length)return;
+        const t=rs.reduce((sum,r)=>sum+r.TPV_MES,0);
+        const clr=STATUS_CSS[s];
+        html+=`<div style="margin-bottom:10px;">
+          <div style="font-size:10px;font-weight:700;color:${clr};text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">▌ ${s} — ${rs.length} sellers · ${fmt(t)}</div>
+          ${previewTable(rs,maxTPV)}
+        </div>`;
+      });
+      html+='</div>';
+    });
+    el.innerHTML=html;
+  }
+}
+
+// ─────────────────────────────────────────
+// GENERATE PDF
+// ─────────────────────────────────────────
+function generatePDF(){
+  closeModalDirect();
+  const t=currentModalType;
+  if(t==='geral')pdfGeral();
+  else if(t==='consultor')pdfPorConsultor();
+  else if(t==='status')pdfPorStatus();
+  else if(t==='consultor_status')pdfConsultorStatus();
+  else if(t==='retirada')pdfRetirada();
+}
+
+function pdfHdr(doc,title,sub,y=16){
+  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(0,0,0);doc.text(title,14,y);
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(100,100,100);doc.text(sub,14,y+7);
+  doc.setTextColor(0,0,0);return y+13;
+}
+function pdfRows(rows){return rows.map(r=>[String(r['ID SELLER']),r['CONSULTOR']||'-',r['STATUS']||'-',fmt(r.TPV_MES),fmt(r.TPV_MES_PASSADO),r['QUARTIL DE PRIORIDADE']||'-',r['ÚLTIMO CONTATO']||'-']);}
+function pdfRowsNC(rows){return rows.map(r=>[String(r['ID SELLER']),r['STATUS']||'-',fmt(r.TPV_MES),fmt(r.TPV_MES_PASSADO),r['QUARTIL DE PRIORIDADE']||'-',r['ÚLTIMO CONTATO']||'-']);}
+const H_ALL=['ID Seller','Consultor','Status','TPV Este Mês','TPV Mês Passado','Prioridade','Último Contato'];
+const H_NC=['ID Seller','Status','TPV Este Mês','TPV Mês Passado','Prioridade','Último Contato'];
+
+function pdfGeral(){
+  const f=getModalFilters(),data=filterForPDF(f).sort((a,b)=>a.TPV_MES-b.TPV_MES);
+  if(!data.length)return toast('Nenhum dado com estes filtros.');
+  const{jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),today=new Date().toLocaleDateString('pt-BR');
+  const totalTPV=data.reduce((s,r)=>s+r.TPV_MES,0);
+  const startY=pdfHdr(doc,'Relatório Geral de TPV',`Data: ${today} · ${data.length} sellers · TPV Total: ${fmt(totalTPV)}`);
+  doc.autoTable({startY,head:[H_ALL],body:pdfRows(data),styles:{fontSize:7,cellPadding:2},headStyles:{fillColor:[249,115,22],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[245,245,245]},margin:{left:14,right:14}});
+  doc.save(`relatorio-geral-${today.replace(/\//g,'-')}.pdf`);toast('✅ PDF Geral exportado!');
+}
+
+function pdfPorConsultor(){
+  const f=getModalFilters(),data=filterForPDF(f);
+  if(!data.length)return toast('Nenhum dado com estes filtros.');
+  const{jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),today=new Date().toLocaleDateString('pt-BR');
+  const byC={};data.forEach(r=>{const c=r['CONSULTOR']||'Sem consultor';if(!byC[c])byC[c]=[];byC[c].push(r);});
+  let first=true;
+  Object.entries(byC).sort().forEach(([c,rows])=>{
+    if(!first)doc.addPage();first=false;
+    const t=rows.reduce((s,r)=>s+r.TPV_MES,0);
+    const startY=pdfHdr(doc,`Consultor: ${c}`,`Data: ${today} · ${rows.length} sellers · TPV Total: ${fmt(t)}`);
+    doc.autoTable({startY,head:[H_NC],body:pdfRowsNC(rows.sort((a,b)=>a.TPV_MES-b.TPV_MES)),styles:{fontSize:7,cellPadding:2},headStyles:{fillColor:[59,130,246],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[245,245,245]},margin:{left:14,right:14},foot:[[`Total: ${rows.length}`,``,`${fmt(t)}`,``,``,``]],footStyles:{fontStyle:'bold',fillColor:[235,245,255]}});
+  });
+  doc.save(`relatorio-por-consultor-${today.replace(/\//g,'-')}.pdf`);toast('✅ PDF por Consultor exportado!');
+}
+
+function pdfPorStatus(){
+  const f=getModalFilters(),data=filterForPDF(f);
+  if(!data.length)return toast('Nenhum dado com estes filtros.');
+  const{jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),today=new Date().toLocaleDateString('pt-BR');
+  pdfHdr(doc,'Relatório por Status — TPV',`Data: ${today} · ${data.length} sellers no total`);
+  const summaryRows=STATUS_OPTIONS.map(s=>{const rs=data.filter(r=>r['STATUS']===s);const t=rs.reduce((sum,r)=>sum+r.TPV_MES,0);return[s,rs.length.toString(),fmt(t),rs.length?fmt(t/rs.length):'-'];}).filter(r=>parseInt(r[1])>0);
+  doc.autoTable({startY:25,head:[['Status','Qtd. Sellers','TPV Total','TPV Médio']],body:summaryRows,styles:{fontSize:9,cellPadding:3},headStyles:{fillColor:[30,30,45],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[245,245,245]},margin:{left:14,right:14}});
+  STATUS_OPTIONS.forEach(s=>{
+    const rows=data.filter(r=>r['STATUS']===s).sort((a,b)=>a.TPV_MES-b.TPV_MES);if(!rows.length)return;
+    const clr=STATUS_COLORS[s]||[100,100,100],t=rows.reduce((sum,r)=>sum+r.TPV_MES,0);
+    doc.addPage();
+    doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(clr[0],clr[1],clr[2]);doc.text(`Status: ${s}`,14,16);
+    doc.setTextColor(0,0,0);doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+    doc.text(`Data: ${today} · ${rows.length} sellers · TPV Total: ${fmt(t)} · Média: ${fmt(t/rows.length)}`,14,23);
+    doc.autoTable({startY:27,head:[H_ALL],body:pdfRows(rows),styles:{fontSize:7,cellPadding:2},headStyles:{fillColor:clr,textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[245,245,245]},margin:{left:14,right:14},foot:[[`Total: ${rows.length}`,``,``,`${fmt(t)}`,``,``,``]],footStyles:{fontStyle:'bold'}});
+  });
+  doc.save(`relatorio-por-status-${today.replace(/\//g,'-')}.pdf`);toast('✅ PDF por Status exportado!');
+}
+
+function pdfConsultorStatus(){
+  const f=getModalFilters(),data=filterForPDF(f);
+  if(!data.length)return toast('Nenhum dado com estes filtros.');
+  const{jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),today=new Date().toLocaleDateString('pt-BR');
+  const byC={};data.forEach(r=>{const c=r['CONSULTOR']||'Sem consultor';if(!byC[c])byC[c]=[];byC[c].push(r);});
+  let first=true;
+  Object.entries(byC).sort().forEach(([c,cRows])=>{
+    if(!first)doc.addPage();first=false;
+    const ct=cRows.reduce((s,r)=>s+r.TPV_MES,0);
+    doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(0,0,0);doc.text(`Consultor: ${c}`,14,14);
+    doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(100,100,100);
+    doc.text(`Data: ${today} · ${cRows.length} sellers · TPV Total: ${fmt(ct)}`,14,21);doc.setTextColor(0,0,0);
+    let curY=25;
+    STATUS_OPTIONS.forEach(s=>{
+      const rows=cRows.filter(r=>r['STATUS']===s).sort((a,b)=>a.TPV_MES-b.TPV_MES);if(!rows.length)return;
+      const clr=STATUS_COLORS[s]||[100,100,100],st=rows.reduce((sum,r)=>sum+r.TPV_MES,0);
+      doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(clr[0],clr[1],clr[2]);
+      doc.text(`▌ ${s} — ${rows.length} sellers · ${fmt(st)}`,14,curY+5);doc.setTextColor(0,0,0);doc.setFont('helvetica','normal');
+      doc.autoTable({startY:curY+8,head:[H_NC],body:pdfRowsNC(rows),styles:{fontSize:6.5,cellPadding:1.8},headStyles:{fillColor:clr,textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[245,245,245]},margin:{left:14,right:14}});
+      curY=doc.lastAutoTable.finalY+6;if(curY>185){doc.addPage();curY=14;}
+    });
+  });
+  doc.save(`relatorio-consultor-status-${today.replace(/\//g,'-')}.pdf`);toast('✅ PDF Consultor × Status exportado!');
+}
+
+function pdfRetirada(){
+  if(selected.size===0)return toast('Nenhum seller selecionado.');
+  const{jsPDF}=window.jspdf,doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'}),today=new Date().toLocaleDateString('pt-BR');
+  const idToRow={};allData.forEach(r=>{idToRow[String(r['ID SELLER'])]=r;});
+  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(220,38,38);doc.text('SOLICITAÇÃO DE RETIRADA DE SELLERS',14,17);
+  doc.setTextColor(0,0,0);doc.setFont('helvetica','normal');doc.setFontSize(9);
+  doc.text(`Data: ${today} · ${selected.size} sellers selecionados`,14,25);
+  doc.text('Sellers com baixo TPV solicitados para retirada conforme análise do período.',14,31);
+  const rows=[...selected].map(id=>{const r=idToRow[id]||{};return[String(id),r['CONSULTOR']||'-',r['STATUS']||'-',fmt(r.TPV_MES||0),fmt(r.TPV_MES_PASSADO||0),r['QUARTIL DE PRIORIDADE']||'-'];}).sort((a,b)=>parseBRL2(a[3])-parseBRL2(b[3]));
+  const totalTPV=[...selected].reduce((s,id)=>{const r=idToRow[id];return s+(r?r.TPV_MES:0);},0);
+  const byC={};[...selected].forEach(id=>{const r=idToRow[id]||{};const c=r['CONSULTOR']||'Sem consultor';if(!byC[c])byC[c]=[];byC[c].push(id);});
+  const summaryRows=Object.entries(byC).sort().map(([c,ids])=>{const t=ids.reduce((s,id)=>{const r=idToRow[id];return s+(r?r.TPV_MES:0);},0);return[c,ids.length.toString(),fmt(t)];});
+  doc.autoTable({startY:36,head:[['Consultor','Qtd.','TPV Total a Retirar']],body:summaryRows,styles:{fontSize:8.5,cellPadding:2.5},headStyles:{fillColor:[220,38,38],textColor:255,fontStyle:'bold'},margin:{left:14,right:14},tableWidth:'auto'});
+  let y=doc.lastAutoTable.finalY+8;
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Relação Completa',14,y);y+=4;
+  doc.autoTable({startY:y,head:[['ID Seller','Consultor','Status','TPV Este Mês','TPV Mês Passado','Prioridade']],body:rows,styles:{fontSize:7.5,cellPadding:2.2},headStyles:{fillColor:[220,38,38],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[254,242,242]},margin:{left:14,right:14},foot:[[`Total: ${selected.size}`,``,``,`${fmt(totalTPV)}`,``,``]],footStyles:{fontStyle:'bold',fillColor:[254,226,226]}});
+  const finalY=doc.lastAutoTable.finalY+14;
+  doc.setFontSize(9);doc.setTextColor(120,120,120);
+  doc.text('Responsável: ___________________________________  Assinatura: ___________________________________',14,finalY);
+  doc.text(`Data: ${today}`,14,finalY+8);
+  doc.save(`solicitacao-retirada-${today.replace(/\//g,'-')}.pdf`);toast('✅ PDF de Retirada exportado!');
+}
+
+function parseBRL2(s){return parseBRL(s);}
+function toast(msg,dur=2800){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',dur);}
+</script>
+</body>
+</html>
